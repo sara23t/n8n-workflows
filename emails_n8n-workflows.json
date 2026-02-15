@@ -1,0 +1,807 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -4400,
+        -3168
+      ],
+      "id": "e8708b29-ec02-4b19-81d9-e94f4e646c94",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "e8MZpJEpkQpYR7id",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 15,
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ]
+        },
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -5392,
+        -2880
+      ],
+      "id": "af8491b9-15ca-4fdf-b78d-48de10576543",
+      "name": "Get many messages3",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "KK8KUeyafhLxmKrG",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ff2b1b4a-5dff-48bd-a7c5-787dba07a569",
+              "name": "=Sender",
+              "value": "={{\n  (\n    $node[\"Get many messages3\"].json.headers.from.includes('<')\n      ? $node[\"Get many messages3\"].json.headers.from.match(/<([^>]+)>/)[1]\n      : $node[\"Get many messages3\"].json.headers.from\n  ).replace(/\\s+/g, '').trim()\n}}",
+              "type": "string"
+            },
+            {
+              "id": "1323e182-f84b-4ad0-b8e1-b34fdb5bf1b0",
+              "name": "=Filename",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "78e081a4-daa7-441f-a570-ea437c0e806b",
+              "name": "=FileLink",
+              "value": "={{ $json.webViewLink }}",
+              "type": "string"
+            },
+            {
+              "id": "34223510-1e38-48d5-ad3b-c12c1ea3c598",
+              "name": "message_id",
+              "value": "={{ $node[\"Code in JavaScript6\"].json.message_id }}",
+              "type": "string"
+            },
+            {
+              "id": "768ada33-ffb3-4908-857c-6b92f7a61b41",
+              "name": "attachment_index",
+              "value": "={{ $node[\"Code in JavaScript6\"].json.attachment_index }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -4560,
+        -2880
+      ],
+      "id": "a462fe8c-02f1-4a4f-b14b-b77d802a8743",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nconst items = $input.all();\n\n// Use a simple loop for speed - no complex \"reaching back\"\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  \n  // Logic: Empty sender if it's the same email thread as the previous item\n  const isFirstOfEmail = (i === 0 || item.json.message_id !== items[i-1].json.message_id);\n  const displaySender = isFirstOfEmail ? item.json.Sender : \"\";\n\n  results.push({\n    json: {\n      // These names must match the parameters in your Postgres node\n      db_message_id: item.json.message_id,\n      db_index: item.json.attachment_index || 0,\n      db_sender: displaySender,\n      db_filename: item.json.Filename,\n      db_url: item.json.FileLink,\n      \n      // Google Sheets logic\n      sheet_sender: displaySender,\n      sheet_hyperlink: `=HYPERLINK(\"${item.json.FileLink}\", \"${item.json.Filename}\")`\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4352,
+        -2880
+      ],
+      "id": "8c4f64ab-e1dd-41c5-902e-87f39b156e4b",
+      "name": "Code in JavaScript5",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst out = [];\n\nfor (const item of items) {\n\n  const json = item.json;\n  const binary = item.binary;\n\n  if (!binary || Object.keys(binary).length === 0) {\n    continue;\n  }\n\n  const senderEmail = json.from?.value?.[0]?.address || 'unknown_sender';\n  const senderName = json.from?.value?.[0]?.name || '';\n\n  let index = 0;\n\n  for (const key of Object.keys(binary)) {\n    const file = binary[key];\n\n    out.push({\n      json: {\n        message_id: json.id,\n        sender_email: senderEmail,\n        sender_name: senderName,\n        attachment_index: index,\n        file_name: file.fileName || 'attachment'\n      },\n      binary: {\n        data: file\n      }\n    });\n\n    index++;\n  }\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5104,
+        -2880
+      ],
+      "id": "4b8b6530-70ec-4c09-ae23-12def755e656",
+      "name": "Code in JavaScript6",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nconst items = $input.all();\nlet lastSender = \"\";\n\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n\n  // 1. Get info directly from the SQL output fields\n  // Note: Use the column names exactly as they are in your Postgres table\n  const fileLink = item.json.drive_url || \"#\";\n  const fileName = item.json.file_name || \"File\";\n  const currentSender = item.json.sender_email || \"Unknown\";\n\n  // 2. LOGIC: If sender is same as the previous row, leave it empty\n  // This works perfectly for multiple attachments in one email\n  const displaySender = (currentSender === lastSender) ? \"\" : currentSender;\n  \n  // Update lastSender for the next loop iteration\n  lastSender = currentSender;\n\n  results.push({\n    json: {\n      Sender: displaySender,\n      // REQUIREMENT: Clickable filename for Google Sheets\n      File: `=HYPERLINK(\"${fileLink}\", \"${fileName}\")`\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3616,
+        -2880
+      ],
+      "id": "5a91984f-903e-4e7b-b690-d7f3236c9c18",
+      "name": "Code in JavaScript7"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO email_attachments \n(message_id, attachment_index, sender_email, file_name, drive_url)\nVALUES ($1, $2, $3, $4, $5) \nON CONFLICT (message_id, attachment_index) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ $node[\"Code in JavaScript5\"].json.db_message_id }}, {{ $json.db_index }}, {{ $json.db_sender }}, {{ $json.db_filename }}, {{ $json.db_url }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -4096,
+        -2880
+      ],
+      "id": "b0d67da2-f316-4938-9d30-0ee4f96b81ac",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "Q9HsU2w5RfZjxG6a",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT sender_email, file_name, drive_url \nFROM email_attachments \nORDER BY created_at DESC;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -3840,
+        -2880
+      ],
+      "id": "1cdb7dbb-e06d-4c16-b688-bc918e1dc1e4",
+      "name": "Execute a SQL query1",
+      "credentials": {
+        "postgres": {
+          "id": "Q9HsU2w5RfZjxG6a",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/ YOUR_SHEET_ID",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1609654757,
+          "mode": "list",
+          "cachedResultName": "Sheet2",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "File"
+          ],
+          "schema": [
+            {
+              "id": "Sender",
+              "displayName": "Sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "File",
+              "displayName": "File",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -3152,
+        -2880
+      ],
+      "id": "af595d98-ac02-4ce5-bfbd-2103c2bfcd7e",
+      "name": "Append or update row in sheet1",
+      "executeOnce": false,
+      "alwaysOutputData": false,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "eUezkrDg1Chbk6t8",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "clear",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet2",
+          "mode": "name"
+        },
+        "clear": "specificRange",
+        "range": "A2:Z"
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -3376,
+        -2880
+      ],
+      "id": "bdfb4ca5-cddc-4d32-8803-04bf606895c4",
+      "name": "Clear sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "eUezkrDg1Chbk6t8",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const email = item.json.fromEmail || '';\n  \n  let sender = 'unknown';\n\n  if (email.includes('@')) {\n    sender = email.split('@')[1].toLowerCase();\n  }\n\n  return {\n    json: {\n      ...item.json,\n      sender\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4688,
+        -3392
+      ],
+      "id": "53b5cf9c-36aa-44bb-b76c-25c3fa861172",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classify this email based on the following details:\n\nSender: {{ $json.fromName.replace(/^From:\\s*\"/i, '').replace(/\"$/, '') }}\nSubject: {{ $json.subject }}\nUnread Status: {{ $json.isUnread }}\nRead Status: {{ $json.Read }}\n\nYour task:\n1. Identify the category (Billing, Membership, Support, Sales, Newsletter, or Other).\n2. Return a valid JSON object.\n\nReturn ONLY this JSON format:\n{\n  \"sender\": \"item.json.fromName.replace(/^From:\\s*/i, '').replace(/\"/g, '').trim();\",\n  \"category\": \"Newsletter\",\n  \"isUnread\": {{ $json.isUnread }}\n}",
+        "options": {
+          "systemMessage": "You are an expert email classifier. Your goal is to categorize emails based on their Subject and Sender into the most accurate, concise category.\n\nPrimary Categories (Priority):\n\nBilling: Invoices, payments, receipts, pricing.\n\nMembership: Accounts, login, security alerts, passwords.\n\nSupport: Help tickets, customer service, technical issues.\n\nSales: Promotions, upgrades, limited offers, marketing.\n\nNewsletter: Content updates, weekly tips, blog posts.\n\nDynamic Rule:\nIf an email does not clearly fit the Primary Categories, DO NOT use \"Other.\" Instead, create a new, single-word category name that describes the intent (e.g., \"Recruitment\", \"Social\", \"Webinar\", \"Security\").\n\nStrict Output Format:\nReturn ONLY valid JSON. No conversational text.\n{\"category\": \"CategoryName\"}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -4464,
+        -3392
+      ],
+      "id": "b58e6e50-cbde-4732-8258-45813910470e",
+      "name": "AI Agent",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9ba1aeaa-9d90-49ea-81bf-b3d48f40024c",
+              "name": "From",
+              "value": "={{ $json.headers.from }}",
+              "type": "string"
+            },
+            {
+              "id": "c2f1c665-ebb9-4095-b11e-a20b24ebdc42",
+              "name": "fromEmail",
+              "value": "={{    $json.headers.from?.includes('<')     ? $json.headers.from.match(/<([^>]+)>/)?.[1]     : $json.headers.from }}",
+              "type": "string"
+            },
+            {
+              "id": "0443ade6-9083-4394-9c54-97c74ea85865",
+              "name": "fromName",
+              "value": "={{    $json.headers.from?.includes('<')     ? $json.headers.from.split('<')[0].trim()     : $json.headers.from }}",
+              "type": "string"
+            },
+            {
+              "id": "aa48ecf6-c27b-4976-aa07-fad9f637a517",
+              "name": "isUnread",
+              "value": "={{ $json.labelIds?.includes('UNREAD') }}",
+              "type": "boolean"
+            },
+            {
+              "id": "c6fe9be2-e48c-4eba-80e9-e25c8c2603ab",
+              "name": "Read",
+              "value": "={{ $json.labelIds?.includes('READ') }}",
+              "type": "boolean"
+            },
+            {
+              "id": "e0a669b0-0042-4ba6-b1ae-b888ac897964",
+              "name": "subject",
+              "value": "={{ $json.subject }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -4912,
+        -3392
+      ],
+      "id": "f1fca6b4-3265-4155-82d6-95c6a6933f54",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 30,
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "INBOX",
+            "IMPORTANT"
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -5120,
+        -3392
+      ],
+      "id": "210004a8-7218-4f41-8b1a-4ae8e780eea6",
+      "name": "Get many messages",
+      "webhookId": "55bac240-fc7b-4dae-957b-5ebccc848065",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "KK8KUeyafhLxmKrG",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "sender"
+          ],
+          "schema": [
+            {
+              "id": "sender",
+              "displayName": "sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Emails",
+              "displayName": "Emails",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Read",
+              "displayName": "Read",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Unread",
+              "displayName": "Unread",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Membership",
+              "displayName": "Membership",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recruitment",
+              "displayName": "Recruitment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Newsletter",
+              "displayName": "Newsletter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Other",
+              "displayName": "Other",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Billing",
+              "displayName": "Billing",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Support",
+              "displayName": "Support",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Sales",
+              "displayName": "Sales",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Security",
+              "displayName": "Security",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -3888,
+        -3392
+      ],
+      "id": "b6e1bd79-27f0-4fc8-a135-b8e3710b65ad",
+      "name": "Append or update row in sheet",
+      "executeOnce": false,
+      "alwaysOutputData": false,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "eUezkrDg1Chbk6t8",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst summary = {};\n\n// 1. Setup the list of categories we definitely want\nconst categoriesFound = new Set(['Billing', 'Membership', 'Support', 'Sales', 'Newsletter', 'Other']);\n\nfor (const item of items) {\n  const data = item.json;\n  \n  let aiData;\n  try {\n    aiData = typeof data.output === 'string' ? JSON.parse(data.output) : data.output;\n  } catch (e) {\n    continue; \n  }\n\n  const senderKey = aiData.sender || 'Unknown';\n  const aiCat = aiData.category || 'Other';\n  const unreadStatus = aiData.isUnread;\n\n  // Add the category to our master list so we can fill zeros later\n  categoriesFound.add(aiCat);\n\n  // 2. Initialize the sender row\n  if (!summary[senderKey]) {\n    summary[senderKey] = {\n      sender: senderKey,\n      Emails: 0,\n      Read: 0,\n      Unread: 0\n    };\n  }\n\n  // 3. Increment the count\n  // If this is the first time this sender gets this category, start at 0\n  if (summary[senderKey][aiCat] === undefined) {\n    summary[senderKey][aiCat] = 0;\n  }\n  summary[senderKey][aiCat] += 1;\n\n  // 4. Update Totals\n  summary[senderKey].Emails += 1;\n\n  // 5. Update Read/Unread\n  if (unreadStatus === true || unreadStatus === \"true\") {\n    summary[senderKey].Unread += 1;\n  } else {\n    summary[senderKey].Read += 1;\n  }\n}\n\n// --- THE FINAL FIX FOR UNDEFINED ---\n// Loop through every sender we found and make sure they have every category\nconst finalRows = Object.values(summary).map(row => {\n  categoriesFound.forEach(cat => {\n    if (row[cat] === undefined) {\n      row[cat] = 0; // Replace undefined with 0\n    }\n  });\n  return { json: row };\n});\n\nreturn finalRows;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4112,
+        -3392
+      ],
+      "id": "ccaa8c7e-d204-4682-8e85-d79b620a9723",
+      "name": "Build Summary Table",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive",
+          "cachedResultUrl": "https://drive.google.com/drive/my-drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "YOUR_DRIVE_FOLDER_ID",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -4784,
+        -2880
+      ],
+      "id": "YOUR_FOLDER_ID",
+      "name": "Upload file",
+      "alwaysOutputData": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "NImkzJRcfdANUB1Y",
+          "name": "Google Drive account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get many threads": {
+      "main": [
+        [
+          {
+            "node": "Get a label info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many messages3": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript5": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript6": {
+      "main": [
+        [
+          {
+            "node": "Upload file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript7": {
+      "main": [
+        [
+          {
+            "node": "Clear sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet1": {
+      "main": [
+        []
+      ]
+    },
+    "Clear sheet": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many messages": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Build Summary Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Summary Table": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload file": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "65ca2889-1a7f-4367-950e-f841757fcfa0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+  },
+  "id": "4j7nQHEd2hHLzWGL",
+  "tags": []
+}
